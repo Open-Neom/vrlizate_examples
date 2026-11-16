@@ -1,0 +1,17 @@
+name: phone_pointer_probe
+description: Native phone-posture QA using the VRlizate SDK controller.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.10.8
+dependencies:
+  flutter:
+    sdk: flutter
+  vrlizate_joystick: ^1.0.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  shared_preferences: ^2.5.5
+flutter:
+  uses-material-design: true

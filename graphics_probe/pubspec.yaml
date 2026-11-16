@@ -1,0 +1,23 @@
+name: graphics_probe
+description: Local, integrity-checked VRLW graphics comparison host for native QA.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.13.0 <4.0.0'
+  flutter: '>=3.47.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_scene: ^0.24.3
+  path_provider: ^2.1.6
+  vector_math: ^2.2.0
+  vrlizate: ^1.13.0
+  vrlizate_apps: ^1.0.0
+  vrlizate_scene: ^1.0.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  vrlizate_world: ^1.0.0
+flutter:
+  uses-material-design: true

@@ -1,0 +1,15 @@
+.dart_tool/
+.flutter-plugins-dependencies
+pubspec_overrides.yaml
+pubspec.lock
+build/
+coverage/
+__pycache__/
+*.pyc
+*.apk
+.DS_Store
+android/.gradle/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
