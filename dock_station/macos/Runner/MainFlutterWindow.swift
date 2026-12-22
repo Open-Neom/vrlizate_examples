@@ -9,6 +9,9 @@ class MainFlutterWindow: NSWindow {
     self.setContentSize(NSSize(width: min(1180, available.width - 40), height: min(800, available.height - 80)))
     self.center()
     RegisterGeneratedPlugins(registry: flutterViewController)
+    DockDesktopVisionPlugin.register(
+      with: flutterViewController.registrar(forPlugin: "DockDesktopVisionPlugin")
+    )
     super.awakeFromNib()
   }
 }

@@ -1,14 +1,47 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vrlizate_faro_desktop/main.dart';
+import 'package:vrlizate_dock_station/dock_diagnostics.dart';
+import 'package:vrlizate_dock_station/main.dart';
 import 'package:vrlizate_tracking/vrlizate_tracking.dart';
 
+class _TestVision implements VrDesktopVisionPlatform {
+  final framesController = StreamController<VrDesktopVisionFrame>.broadcast(
+    sync: true,
+  );
+  int requests = 0;
+  int stops = 0;
+  bool granted = false;
+
+  @override
+  Future<bool> isSupported() async => true;
+
+  @override
+  Future<Map<String, dynamic>?> readCapabilities() async => null;
+
+  @override
+  Future<bool> startCapture() async {
+    requests++;
+    return granted;
+  }
+
+  @override
+  Future<void> stopCapture() async {
+    stops++;
+  }
+
+  @override
+  Stream<VrDesktopVisionFrame> get frames => framesController.stream;
+}
+
 class _Station extends VrDesktopBeaconStation {
-  _Station() : super(enableMediaVault: false);
+  _Station({super.visionPlatform}) : super(enableMediaVault: false);
+
+  void tick() => notifyListeners();
 
   int starts = 0;
   int disposals = 0;
@@ -58,6 +91,25 @@ class _UdpTap {
 }
 
 void main() {
+  test('local diagnostics separate hand sends from network presence', () async {
+    final dir = await Directory.systemTemp.createTemp('dock-test-');
+    final station = _Station();
+    final diagnostics = DockDiagnostics(station, directory: () async => dir);
+    addTearDown(() async {
+      diagnostics.dispose();
+      station.dispose();
+      await dir.delete(recursive: true);
+    });
+    await diagnostics.start();
+    final file = File('${dir.path}/diagnostics/status.json');
+    final status = jsonDecode(await file.readAsString()) as Map;
+    expect(status['handPacketsSent'], 0);
+    expect(status.containsKey('lastHandCaptureToSendUs'), isTrue);
+    expect(status['lastHandCaptureToSendUs'], isNull);
+    expect(status['trackingValidated'], isFalse);
+    expect(status.containsKey('pin'), isFalse);
+  });
+
   testWidgets('owns one station and starts without sensing or simulation', (
     tester,
   ) async {
@@ -67,7 +119,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final station = _Station();
     await tester.pumpWidget(
-      VrlizateFaroApp(station: station, diagnosticsDirectory: _noFiles),
+      VrlizateDockApp(station: station, diagnosticsDirectory: _noFiles),
     );
     await tester.pump();
     expect(station.starts, 1);
@@ -75,13 +127,77 @@ void main() {
     expect(station.syntheticAssistEnabled, isFalse);
     expect(station.autonomousModeEnabled, isFalse);
     expect(station.castToDesktopEnabled, isFalse);
-    expect(find.textContaining('Visión nativa no incluida'), findsOneWidget);
+    expect(find.textContaining('Cámara apagada'), findsOneWidget);
     await tester.pumpWidget(
-      VrlizateFaroApp(station: station, diagnosticsDirectory: _noFiles),
+      VrlizateDockApp(station: station, diagnosticsDirectory: _noFiles),
     );
     expect(station.starts, 1);
     await tester.pumpWidget(const SizedBox.shrink());
     expect(station.disposals, 1);
+  });
+
+  testWidgets('camera is opt-in and can recover after a denied request', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final vision = _TestVision();
+    addTearDown(vision.framesController.close);
+    final station = _Station(visionPlatform: vision);
+    await tester.pumpWidget(
+      VrlizateDockApp(station: station, diagnosticsDirectory: _noFiles),
+    );
+    await tester.pump();
+    expect(vision.requests, 0);
+    expect(vision.framesController.hasListener, isFalse);
+
+    Future<void> tapAndRefresh(String label) async {
+      await tester.tap(find.text(label));
+      // Complete the asynchronous permission and stream subscription work,
+      // then draw the resulting state without waiting on the dashboard timer.
+      await tester.pump();
+      // StreamSubscription.cancel can complete on the root isolate.
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await tapAndRefresh('Activar cámara');
+    expect(vision.requests, 1);
+    expect(vision.framesController.hasListener, isFalse);
+    expect(find.textContaining('Revisa la cámara'), findsOneWidget);
+    expect(station.syntheticAssistEnabled, isFalse);
+
+    vision.granted = true;
+    await tapAndRefresh('Activar cámara');
+    expect(vision.requests, 2);
+    expect(find.textContaining('sin cuadros recientes'), findsOneWidget);
+    vision.framesController.add(const VrDesktopVisionFrame(timestampMicros: 1));
+    station.tick();
+    await tester.pump();
+    expect(find.textContaining('Cámara en vivo'), findsOneWidget);
+    expect(find.textContaining('Sin manos detectadas'), findsOneWidget);
+    expect(station.nativeVisionFramesReceived, 1);
+    vision.framesController.add(
+      const VrDesktopVisionFrame(
+        timestampMicros: 2,
+        leftWrist: VrDesktopKeypoint2D(.6, .4),
+      ),
+    );
+    station.tick();
+    await tester.pump();
+    expect(find.textContaining('Mano izquierda'), findsOneWidget);
+
+    final stops = vision.stops;
+    await tapAndRefresh('Apagar cámara');
+    expect(vision.stops, greaterThan(stops));
+    expect(vision.framesController.hasListener, isFalse);
+    expect(find.textContaining('Cámara apagada'), findsOneWidget);
+    expect(station.isNativeVisionLive, isFalse);
+    expect(station.starts, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test(

@@ -6,8 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:vrlizate_tracking/vrlizate_tracking.dart';
 
 /// Local transport snapshots; pairing secrets never enter status or stdout.
-class FaroDiagnostics {
-  FaroDiagnostics(this.station, {required this.directory});
+class DockDiagnostics {
+  DockDiagnostics(this.station, {required this.directory});
 
   final VrDesktopBeaconStation station;
   final Future<Directory> Function() directory;
@@ -32,7 +32,7 @@ class FaroDiagnostics {
         (_) => unawaited(_write()),
       );
     } catch (error) {
-      debugPrint('VRlizate Faro diagnostics unavailable: ${error.runtimeType}');
+      debugPrint('Dock Station diagnostics unavailable: ${error.runtimeType}');
     }
   }
 
@@ -50,9 +50,19 @@ class FaroDiagnostics {
       // Capture station state before the first await so disposal cannot cause
       // later reads from a station whose lifetime has ended.
       final invite = station.pairingInvite;
+      final frame = station.isNativeVisionLive
+          ? station.latestNativeVisionFrame
+          : null;
       final status = jsonEncode({
         'utc': DateTime.now().toUtc().toIso8601String(),
-        'kind': 'network-transport-only',
+        'kind': station.isNativeVisionLive
+            ? 'network-with-native-vision'
+            : 'network-transport-only',
+        'nativeVisionLive': frame != null,
+        'leftHandVisible': frame?.hasLeftHand ?? false,
+        'rightHandVisible': frame?.hasRightHand ?? false,
+        'visionOffloaded':
+            station.latestDirective?.offloadJoystickVisionToDesktop ?? false,
         'running': station.isRunning,
         'visorConnected': station.isVisorConnected,
         'joystickConnected': station.isDirectJoystickConnected,
@@ -60,6 +70,8 @@ class FaroDiagnostics {
         'feedbackReceived': station.feedbackReceived,
         'joystickFramesCoordinated': station.joystickFramesCoordinated,
         'nativeVisionFrames': station.nativeVisionFramesReceived,
+        'handPacketsSent': station.handPacketsSent,
+        'lastHandCaptureToSendUs': station.lastHandCaptureToSendUs,
         'webcamEnabled': station.webcamEnabled,
         'webcamNativeActive': station.webcamNativeActive,
         'syntheticAssistEnabled': station.syntheticAssistEnabled,
@@ -79,7 +91,7 @@ class FaroDiagnostics {
         _lastInvites = invites;
       }
     } catch (error) {
-      debugPrint('VRlizate Faro snapshot unavailable: ${error.runtimeType}');
+      debugPrint('Dock Station snapshot unavailable: ${error.runtimeType}');
     } finally {
       _writing = false;
     }

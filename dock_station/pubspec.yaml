@@ -1,5 +1,5 @@
-name: vrlizate_faro_desktop
-description: Development-only macOS Faro host composed from VRlizate SDK.
+name: vrlizate_dock_station
+description: Development-only macOS Dock host composed from VRlizate SDK.
 publish_to: none
 version: 1.0.0-beta.1+1
 

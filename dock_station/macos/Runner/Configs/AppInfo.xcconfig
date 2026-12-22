@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = vrlizate_faro_desktop
+PRODUCT_NAME = vrlizate_dock_station
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = dev.openneom.vrlizateFaroDesktop
+PRODUCT_BUNDLE_IDENTIFIER = dev.openneom.vrlizateDockStation
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2026 dev.openneom. All rights reserved.
